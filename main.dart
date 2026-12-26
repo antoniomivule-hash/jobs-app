@@ -91,7 +91,7 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Future<String> activate(String entered) async {
+  Future<String> activateCode(String entered) async {
     try {
       final data = await fetch(entered);
       if (data['active'] != true) {
@@ -139,7 +139,7 @@ class _HomeState extends State<Home> {
               const SizedBox(height: 8),
               FilledButton(
                 onPressed: () async {
-                  final result = await activate(entered);
+                  final result = await activateCode(entered);
                   if (ctx.mounted) redraw(() => note = result);
                 },
                 child: const Text('Activate code'),
