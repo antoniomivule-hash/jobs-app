@@ -1,49 +1,25 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-// Google's TEST banner ID. Swap for your own only when you publish.
-const bannerId = 'ca-app-pub-3940256099942544/6300978111';
+const baseUrl = 'https://tepzybhcvnydwetxupic.supabase.co';
+const apiKey = 'sb_publishable_SSQ6uC3CcalldXNRja4_oQ_mu7xZWXf';
+const payNumber = '0702221248';
+const payName = 'Musoke Antonio';
+const telegram = 'xexon2';
 
-class Item {
-  final String title, org, deadline, link;
-  final bool scholarship;
-  const Item(this.title, this.org, this.deadline, this.link, this.scholarship);
-}
+void open(String url) =>
+    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
-// Your online list. Edit jobs.json on GitHub to change what users see.
-const listUrl =
-    'https://raw.githubusercontent.com/antoniomivule-hash/jobs-app/main/jobs.json';
-
-Future<List<Item>> fetchItems() async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-  try {
-    final request = await client.getUrl(Uri.parse(listUrl));
-    final response = await request.close();
-    if (response.statusCode != 200) throw Exception('List not found');
-    final data = jsonDecode(await response.transform(utf8.decoder).join());
-    return [
-      for (final j in data as List)
-        Item('${j['title']}', '${j['org']}', '${j['deadline']}',
-            '${j['link']}', j['type'] == 'scholarship')
-    ];
-  } finally {
-    client.close();
-  }
-}
-
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  MobileAds.instance.initialize();
-  runApp(MaterialApp(
-    title: 'Jobs & Scholarships UG',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorSchemeSeed: const Color(0xFF14532D)),
-    home: const Home(),
-  ));
-}
+void main() => runApp(MaterialApp(
+      title: 'Jobs & Scholarships UG',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: const Color(0xFF14532D)),
+      home: const Home(),
+    ));
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -52,86 +28,160 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
+  List jobs = [];
   String query = '';
-  BannerAd? ad;
-  bool adReady = false;
-  List<Item> items = [];
+  String code = '';
+  String device = '';
+  String? expires;
   String? message = 'Loading...';
-
-  Future<void> load() async {
-    try {
-      final found = await fetchItems();
-      if (mounted) {
-        setState(() {
-          items = found;
-          message = null;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => message = 'Could not load. Check internet, then pull down.');
-      }
-    }
-  }
 
   @override
   void initState() {
     super.initState();
-    load();
-    ad = BannerAd(
-      adUnitId: bannerId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) setState(() => adReady = true);
-        },
-        onAdFailedToLoad: (a, _) => a.dispose(),
-      ),
-    )..load();
+    start();
   }
 
-  @override
-  void dispose() {
-    ad?.dispose();
-    super.dispose();
-  }
-
-  Widget list(bool scholarship) {
-    final found = items
-        .where((i) =>
-            i.scholarship == scholarship &&
-            '${i.title} ${i.org}'.toLowerCase().contains(query.toLowerCase()))
-        .toList();
-    if (found.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: load,
-        child: ListView(children: [
-          Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(message ?? 'Nothing found.', textAlign: TextAlign.center),
-          ),
-        ]),
-      );
+  Future<void> start() async {
+    final p = await SharedPreferences.getInstance();
+    code = p.getString('code') ?? '';
+    device = p.getString('device') ?? '';
+    if (device.isEmpty) {
+      final r = Random.secure();
+      device = List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join();
+      await p.setString('device', device);
     }
+    await load();
+  }
+
+  Future<Map> fetch(String tryCode) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req =
+          await client.postUrl(Uri.parse('$baseUrl/rest/v1/rpc/get_jobs'));
+      req.headers.set('apikey', apiKey);
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'p_code': tryCode, 'p_device': device})));
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode != 200) throw Exception(body);
+      return jsonDecode(body) as Map;
+    } finally {
+      client.close();
+    }
+  }
+
+  void show(Map data) {
+    if (!mounted) return;
+    setState(() {
+      jobs = data['jobs'] as List;
+      expires = data['active'] == true
+          ? '${data['expires']}'.substring(0, 10)
+          : null;
+      message = null;
+    });
+  }
+
+  Future<void> load() async {
+    try {
+      show(await fetch(code));
+    } catch (_) {
+      if (mounted) {
+        setState(() => message = 'Could not load. Check internet, pull down.');
+      }
+    }
+  }
+
+  Future<String> activate(String entered) async {
+    try {
+      final data = await fetch(entered);
+      if (data['active'] != true) {
+        return 'Code is wrong, expired or used on another phone.';
+      }
+      code = entered;
+      final p = await SharedPreferences.getInstance();
+      await p.setString('code', code);
+      show(data);
+      return 'Subscription active. Thank you!';
+    } catch (_) {
+      return 'No connection. Try again.';
+    }
+  }
+
+  void subscribe() {
+    var entered = '';
+    var note = '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, redraw) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 20, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('1 month: UGX 10,000\n'
+                  '3 months: UGX 25,000\n'
+                  '6 months: UGX 55,000'),
+              const SizedBox(height: 12),
+              const SelectableText(
+                  'Send Mobile Money to $payNumber ($payName), then send '
+                  'us the transaction ID on Telegram to get your code.\n'
+                  'Subscribing gives access to listings. It does not '
+                  'guarantee a job or scholarship.'),
+              TextButton(
+                  onPressed: () => open('https://t.me/$telegram'),
+                  child: const Text('Message @$telegram')),
+              TextField(
+                decoration: const InputDecoration(labelText: 'Access code'),
+                textCapitalization: TextCapitalization.characters,
+                onChanged: (v) => entered = v.trim().toUpperCase(),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () async {
+                  final result = await activate(entered);
+                  if (ctx.mounted) redraw(() => note = result);
+                },
+                child: const Text('Activate code'),
+              ),
+              Text(note),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget list(String type) {
+    final found = jobs
+        .where((j) =>
+            j['type'] == type &&
+            '${j['title']} ${j['org']}'
+                .toLowerCase()
+                .contains(query.toLowerCase()))
+        .toList();
     return RefreshIndicator(
       onRefresh: load,
-      child: ListView.separated(
-      physics: const AlwaysScrollableScrollPhysics(),
-      itemCount: found.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (_, n) {
-        final i = found[n];
-        return ListTile(
-          title: Text(i.title),
-          subtitle: Text('${i.org}\nCloses ${i.deadline}'),
-          isThreeLine: true,
-          trailing: const Icon(Icons.open_in_new),
-          onTap: () => launchUrl(Uri.parse(i.link),
-              mode: LaunchMode.externalApplication),
-        );
-      },
-    ));
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          if (found.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(message ?? 'Nothing here yet.',
+                  textAlign: TextAlign.center),
+            ),
+          for (final j in found)
+            ListTile(
+              title: Text('${j['title']}'),
+              subtitle: Text('${j['org']}\nCloses ${j['deadline']}'),
+              isThreeLine: true,
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () => open('${j['link']}'),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -155,12 +205,21 @@ class _HomeState extends State<Home> {
               onChanged: (v) => setState(() => query = v),
             ),
           ),
-          Expanded(child: TabBarView(children: [list(false), list(true)])),
+          Expanded(
+              child: TabBarView(
+                  children: [list('job'), list('scholarship')])),
         ]),
-        bottomNavigationBar: adReady
-            ? SafeArea(
-                child: SizedBox(height: 50, child: AdWidget(ad: ad!)))
-            : null,
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: FilledButton(
+              onPressed: subscribe,
+              child: Text(expires == null
+                  ? 'Subscribe to see all listings'
+                  : 'Active until $expires'),
+            ),
+          ),
+        ),
       ),
     );
   }
