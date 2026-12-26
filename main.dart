@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +11,13 @@ const apiKey = 'sb_publishable_SSQ6uC3CcalldXNRja4_oQ_mu7xZWXf';
 const payNumber = '0702221248';
 const payName = 'Musoke Antonio';
 const telegram = 'xexon2';
+
+// Social links. Paste yours between the quotes. Empty ones stay hidden.
+const telegramPage = 'https://t.me/xexon2';
+const whatsappPage = 'https://wa.me/256702221248';
+const tiktokPage = 'https://www.tiktok.com/@musoke_antonio';
+const youtubePage = 'https://youtube.com/@anthonycreativesmusic';
+const email = 'antoniomivule@gmail.com';
 
 void open(String url) =>
     launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -152,6 +160,97 @@ class _HomeState extends State<Home> {
     );
   }
 
+  void page(String title, List<Widget> children) {
+    Navigator.pop(context);
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => Scaffold(
+                appBar: AppBar(title: Text(title)),
+                body: ListView(
+                    padding: const EdgeInsets.all(16), children: children))));
+  }
+
+  Widget link(Widget icon, String label, String url) => ListTile(
+      leading: icon, title: Text(label), onTap: () => open(url));
+
+  Widget item(IconData icon, String label, VoidCallback onTap) =>
+      ListTile(leading: Icon(icon), title: Text(label), onTap: onTap);
+
+  Widget menu() {
+    final free = jobs.where((j) => j['free'] == true).toList();
+    return Drawer(
+      child: SafeArea(
+        child: ListView(children: [
+          const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Jobs & Scholarships UG',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+          item(Icons.work_outline, 'Free jobs', () {
+            page('Free jobs', [
+              if (free.isEmpty) const Text('No free listings right now.'),
+              for (final j in free)
+                ListTile(
+                    title: Text('${j['title']}'),
+                    subtitle: Text('${j['org']}\nCloses ${j['deadline']}'),
+                    onTap: () => open('${j['link']}')),
+            ]);
+          }),
+          item(Icons.payments_outlined, 'Payment plans', () {
+            Navigator.pop(context);
+            subscribe();
+          }),
+          item(Icons.support_agent, 'Contact us', () {
+            page('Contact us', [
+              link(const Icon(Icons.call), '$payNumber', 'tel:$payNumber'),
+              link(const Icon(Icons.email_outlined), email, 'mailto:$email'),
+              link(const FaIcon(FontAwesomeIcons.telegram), '@$telegram',
+                  'https://t.me/$telegram'),
+              link(const FaIcon(FontAwesomeIcons.whatsapp), 'WhatsApp',
+                  whatsappPage),
+            ]);
+          }),
+          item(Icons.shield_outlined, 'Stay safe', () {
+            page('Stay safe', [
+              const Text('Never pay anyone to apply, interview or get a job.\n\n'
+                  'Never share your Mobile Money PIN.\n\n'
+                  'Confirm each advert with the employer before applying.'),
+            ]);
+          }),
+          item(Icons.help_outline, 'Questions', () {
+            page('Questions', [
+              const Text('How do I subscribe?\nOpen Payment plans, pay, then send '
+                  'your transaction ID on Telegram.\n\n'
+                  'Can I use my code on two phones?\nNo. Contact us if you '
+                  'change phones.\n\n'
+                  'Do you guarantee a job?\nNo. We share listings only.'),
+            ]);
+          }),
+          item(Icons.privacy_tip_outlined, 'Privacy', () {
+            page('Privacy', [
+              const Text('The app saves your access code and a random ID for this '
+                  'installation, and sends both to our database to check your '
+                  'subscription.\n\nWhen you pay, we keep your phone number and '
+                  'transaction ID. Contact us to ask for them to be deleted.'),
+            ]);
+          }),
+          const Divider(),
+          const ListTile(title: Text('Follow us')),
+          if (telegramPage.isNotEmpty)
+            link(const FaIcon(FontAwesomeIcons.telegram), 'Telegram',
+                telegramPage),
+          if (whatsappPage.isNotEmpty)
+            link(const FaIcon(FontAwesomeIcons.whatsapp), 'WhatsApp',
+                whatsappPage),
+          if (tiktokPage.isNotEmpty)
+            link(const FaIcon(FontAwesomeIcons.tiktok), 'TikTok', tiktokPage),
+          if (youtubePage.isNotEmpty)
+            link(const FaIcon(FontAwesomeIcons.youtube), 'YouTube', youtubePage),
+        ]),
+      ),
+    );
+  }
+
   Widget list(String type) {
     final found = jobs
         .where((j) =>
@@ -189,6 +288,7 @@ class _HomeState extends State<Home> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
+        drawer: menu(),
         appBar: AppBar(
           title: const Text('Jobs & Scholarships UG'),
           bottom: const TabBar(
