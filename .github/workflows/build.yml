@@ -1,0 +1,29 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Build the app
+        run: |
+          flutter create --platforms=android jobs_ug
+          cp main.dart jobs_ug/lib/main.dart
+          cd jobs_ug
+          rm -f test/widget_test.dart
+          flutter pub add google_mobile_ads url_launcher
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i '/<manifest/a <uses-permission android:name="android.permission.INTERNET"/>' $M
+          sed -i 's#</application>#<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/></application>#' $M
+          flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jobs-app
+          path: jobs_ug/build/app/outputs/flutter-apk/app-debug.apk
