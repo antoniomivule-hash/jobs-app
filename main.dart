@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,21 +13,33 @@ class Item {
   const Item(this.title, this.org, this.deadline, this.link, this.scholarship);
 }
 
-// SAMPLES ONLY. Replace with listings you have checked yourself.
-const items = [
-  Item('Sample: Accounts Assistant', 'Example Company, Kampala',
-      '30 Jan 2027', 'https://example.com', false),
-  Item('Sample: Field Officer', 'Example NGO, Gulu',
-      '15 Feb 2027', 'https://example.com', false),
-  Item('Sample: Undergraduate Scholarship', 'Example Foundation',
-      '28 Feb 2027', 'https://example.com', true),
-];
+// Your online list. Edit jobs.json on GitHub to change what users see.
+const listUrl =
+    'https://raw.githubusercontent.com/antoniomivule-hash/jobs-app/main/jobs.json';
+
+Future<List<Item>> fetchItems() async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  try {
+    final request = await client.getUrl(Uri.parse(listUrl));
+    final response = await request.close();
+    if (response.statusCode != 200) throw Exception('List not found');
+    final data = jsonDecode(await response.transform(utf8.decoder).join());
+    return [
+      for (final j in data as List)
+        Item('${j['title']}', '${j['org']}', '${j['deadline']}',
+            '${j['link']}', j['type'] == 'scholarship')
+    ];
+  } finally {
+    client.close();
+  }
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   MobileAds.instance.initialize();
   runApp(MaterialApp(
     title: 'Jobs & Scholarships UG',
+    debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: const Color(0xFF14532D)),
     home: const Home(),
   ));
@@ -41,10 +55,29 @@ class _HomeState extends State<Home> {
   String query = '';
   BannerAd? ad;
   bool adReady = false;
+  List<Item> items = [];
+  String? message = 'Loading...';
+
+  Future<void> load() async {
+    try {
+      final found = await fetchItems();
+      if (mounted) {
+        setState(() {
+          items = found;
+          message = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => message = 'Could not load. Check internet, then pull down.');
+      }
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    load();
     ad = BannerAd(
       adUnitId: bannerId,
       size: AdSize.banner,
@@ -71,9 +104,20 @@ class _HomeState extends State<Home> {
             '${i.title} ${i.org}'.toLowerCase().contains(query.toLowerCase()))
         .toList();
     if (found.isEmpty) {
-      return const Center(child: Text('No matches. Try another word.'));
+      return RefreshIndicator(
+        onRefresh: load,
+        child: ListView(children: [
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(message ?? 'Nothing found.', textAlign: TextAlign.center),
+          ),
+        ]),
+      );
     }
-    return ListView.separated(
+    return RefreshIndicator(
+      onRefresh: load,
+      child: ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       itemCount: found.length,
       separatorBuilder: (_, __) => const Divider(height: 1),
       itemBuilder: (_, n) {
@@ -87,7 +131,7 @@ class _HomeState extends State<Home> {
               mode: LaunchMode.externalApplication),
         );
       },
-    );
+    ));
   }
 
   @override
