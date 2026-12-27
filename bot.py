@@ -4,10 +4,10 @@ from bs4 import BeautifulSoup
 
 # Official websites only. Add more lines here.
 SOURCES = {
-    "Public Service Commission": "https://www.psc.go.ug",
+    "Public Service Commission": "https://psc.go.ug",
     "Health Service Commission": "https://hsc.go.ug",
     "Ministry of Education and Sports": "https://www.education.go.ug",
-    "Ministry of Health": "https://www.health.go.ug",
+    "Ministry of Health": "https://health.go.ug",
     "Ministry of Public Service": "https://www.publicservice.go.ug",
     "Uganda Revenue Authority": "https://ura.go.ug",
     "Uganda Police Force": "https://www.upf.go.ug",
@@ -84,14 +84,19 @@ for org, home in SOURCES.items():
     except Exception as e:
         print("SKIPPED SITE", org, e)
         continue
-    new = [u for u in dict.fromkeys(found) if u not in seen][:8]
-    print(org, "new links:", len(new))
+    found = list(dict.fromkeys(found))
+    pdfs = [u for u in found if u.lower().endswith(".pdf") and u not in seen][:8]
+    web = [home] + [u for u in found if not u.lower().endswith(".pdf")][:4]
+    new = pdfs + web  # vacancy pages change, so read them every time
+    print(org, "new PDFs:", len(pdfs), "pages:", len(web))
     for url in new:
-        if done >= 40:
+        if done >= 60:
             break
         done += 1
         try:
-            for j in extract(url, org):
+            jobs = extract(url, org)
+            print("  read", url, "-> open jobs:", len(jobs))
+            for j in jobs:
                 title = str(j.get("title") or "").strip()
                 who = str(j.get("org") or org).strip()
                 end = str(j.get("deadline") or "")
@@ -103,7 +108,8 @@ for org, home in SOURCES.items():
                 have.add((title.lower(), who.lower()))
                 added += 1
                 print("ADDED", title, "|", who)
-            db("post", "seen_links", json={"url": url})
+            if url.lower().endswith(".pdf"):
+                db("post", "seen_links", json={"url": url})
         except Exception as e:
             print("ERROR", url, str(e)[:300])
         time.sleep(6)
