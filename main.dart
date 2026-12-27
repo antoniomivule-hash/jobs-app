@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:easyyad_ads/easyyad_ads.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,22 +12,27 @@ const apiKey = 'sb_publishable_SSQ6uC3CcalldXNRja4_oQ_mu7xZWXf';
 const payNumber = '0702221248';
 const payName = 'Musoke Antonio';
 const telegram = 'xexon2';
-const email = 'antoniomivule@gmail.com';
 
+const easyAdAppId = 'ea-app-uzcoz23e56g8vnhytxyn';
+const easyAdZone = 'Zx6yyakoasbyn9cx';
+
+// Social links. Paste yours between the quotes. Empty ones stay hidden.
 const telegramPage = 'https://t.me/xexon2';
 const whatsappPage = 'https://wa.me/256702221248';
 const tiktokPage = 'https://www.tiktok.com/@musoke_antonio';
 const youtubePage = 'https://youtube.com/@anthonycreativesmusic';
-
-// Your real AdMob ad unit ID, from admob.google.com.
-const bannerAdUnitId = 'ca-app-pub-8124389839953535/9347829094';
+const email = 'antoniomivule@gmail.com';
 
 void open(String url) =>
     launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MobileAds.instance.initialize();
+  try {
+    await EasyAd.init(appId: easyAdAppId);
+  } catch (_) {
+    // Keep app launching even if SDK init fails offline.
+  }
   runApp(MaterialApp(
     title: 'Jobs & Scholarships UG',
     debugShowCheckedModeBanner: false,
@@ -49,33 +54,11 @@ class _HomeState extends State<Home> {
   String device = '';
   String? expires;
   String? message = 'Loading...';
-  BannerAd? ad;
-  bool adReady = false;
 
   @override
   void initState() {
     super.initState();
     start();
-  }
-
-  @override
-  void dispose() {
-    ad?.dispose();
-    super.dispose();
-  }
-
-  void loadAd() {
-    ad = BannerAd(
-      adUnitId: bannerAdUnitId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) setState(() => adReady = true);
-        },
-        onAdFailedToLoad: (a, _) => a.dispose(),
-      ),
-    )..load();
   }
 
   Future<void> start() async {
@@ -88,10 +71,9 @@ class _HomeState extends State<Home> {
       await p.setString('device', device);
     }
     await load();
-    loadAd();
   }
 
-  Future<Map> fetch(String tryCode) async {
+  Future fetch(String tryCode) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final req =
@@ -162,8 +144,6 @@ class _HomeState extends State<Home> {
         ));
   }
 
-  Color tint(Color c) => Color.lerp(c, Colors.white, 0.9)!;
-
   Widget screen(String title, Color color, List<Widget> children) => Scaffold(
         backgroundColor: tint(color),
         appBar: AppBar(
@@ -172,6 +152,8 @@ class _HomeState extends State<Home> {
             foregroundColor: Colors.white),
         body: ListView(padding: const EdgeInsets.all(16), children: children),
       );
+
+  Color tint(Color c) => Color.lerp(c, Colors.white, 0.9)!;
 
   Widget card(Widget leading, String title, String? sub, VoidCallback onTap) =>
       Card(
@@ -293,21 +275,17 @@ class _HomeState extends State<Home> {
     final free = jobs.where((j) => j['free'] == true).toList();
     final socials = <Widget>[
       if (telegramPage.isNotEmpty)
-        social(const FaIcon(FontAwesomeIcons.telegram, color: Colors.white),
+        social(FaIcon(FontAwesomeIcons.telegram, color: Colors.white),
             const Color(0xFF229ED9), 'Telegram', telegramPage),
       if (whatsappPage.isNotEmpty)
-        social(const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white),
+        social(FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white),
             const Color(0xFF25D366), 'WhatsApp', whatsappPage),
       if (tiktokPage.isNotEmpty)
-        social(const FaIcon(FontAwesomeIcons.tiktok, color: Colors.white),
+        social(FaIcon(FontAwesomeIcons.tiktok, color: Colors.white),
             Colors.black, 'TikTok', tiktokPage),
       if (youtubePage.isNotEmpty)
-        social(
-            const FaIcon(FontAwesomeIcons.youtube,
-                color: Colors.white, size: 18),
-            const Color(0xFFFF0000),
-            'YouTube',
-            youtubePage),
+        social(FaIcon(FontAwesomeIcons.youtube, color: Colors.white, size: 18),
+            const Color(0xFFFF0000), 'YouTube', youtubePage),
     ];
     Widget words(String t) => Card(
         color: Colors.white,
@@ -363,9 +341,8 @@ class _HomeState extends State<Home> {
           page('Privacy', Colors.blueGrey, [
             words('The app saves your access code and a random ID for this '
                 'installation, and sends both to our database to check your '
-                'subscription. We also record when the app is opened.\n\n'
-                'When you pay, we keep your phone number and transaction ID. '
-                'Contact us to ask for them to be deleted.'),
+                'subscription.\n\nWhen you pay, we keep your phone number and '
+                'transaction ID. Contact us to ask for them to be deleted.'),
           ]);
         }),
         const Divider(),
@@ -452,21 +429,31 @@ class _HomeState extends State<Home> {
                 ])),
               ]),
               bottomNavigationBar: SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (adReady) SizedBox(height: 50, child: AdWidget(ad: ad!)),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: Colors.deepOrange,
-                          padding: const EdgeInsets.all(14)),
-                      onPressed: subscribe,
-                      child: Text(expires == null
-                          ? 'Subscribe to see all listings'
-                          : 'Active until $expires'),
-                    ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        height: 60,
+                        child: EasyAdView(zone: easyAdZone),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                              backgroundColor: Colors.deepOrange,
+                              padding: const EdgeInsets.all(14)),
+                          onPressed: subscribe,
+                          child: Text(expires == null
+                              ? 'Subscribe to see all listings'
+                              : 'Active until $expires'),
+                        ),
+                      ),
+                    ],
                   ),
-                ]),
+                ),
               ),
             );
           },
