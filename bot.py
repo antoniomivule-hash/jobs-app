@@ -12,6 +12,9 @@ SOURCES = {
     "Uganda Revenue Authority": "https://ura.go.ug",
     "Uganda Police Force": "https://www.upf.go.ug",
     "Uganda Airlines": "https://www.ugandairlines.com",
+    "Public Service Commission portal": "https://vacancies.psc.go.ug",
+    "Uganda Communications Commission": "https://www.ucc.co.ug",
+    "Uganda Railways Corporation": "https://urc.go.ug",
 }
 DB = "https://tepzybhcvnydwetxupic.supabase.co/rest/v1"
 KEY = os.environ["SUPABASE_SECRET"]
@@ -39,7 +42,8 @@ def links(url):
         full = urljoin(url, a["href"]).split("#")[0]
         d = host(full)
         same = d == host(url) or d.endswith("." + host(url))
-        if same and WORDS.search(full + " " + a.get_text()):
+        pdf_on_job_page = full.lower().endswith(".pdf") and WORDS.search(urlparse(url).path)
+        if same and (pdf_on_job_page or WORDS.search(full + " " + a.get_text())):
             out[full] = 1
     return list(out)
 
@@ -85,12 +89,13 @@ for org, home in SOURCES.items():
         print("SKIPPED SITE", org, e)
         continue
     found = list(dict.fromkeys(found))
-    pdfs = [u for u in found if u.lower().endswith(".pdf") and u not in seen][:8]
+    pdfs = [u for u in found if u.lower().endswith(".pdf") and u not in seen]
+    pdfs = sorted(pdfs, key=lambda u: re.findall(r"/20\d\d/\d\d/", u), reverse=True)[:8]
     web = [home] + [u for u in found if not u.lower().endswith(".pdf")][:4]
     new = pdfs + web  # vacancy pages change, so read them every time
     print(org, "new PDFs:", len(pdfs), "pages:", len(web))
     for url in new:
-        if done >= 60:
+        if done >= 90:
             break
         done += 1
         try:
