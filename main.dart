@@ -23,6 +23,10 @@ const tiktokPage = 'https://www.tiktok.com/@musoke_antonio';
 const youtubePage = 'https://youtube.com/@anthonycreativesmusic';
 const email = 'antoniomivule@gmail.com';
 
+// Free listings offer
+const freeChannel = 'https://t.me/corecryptoacademy';
+const freeBot = 'UgandaJobsHelperBot';
+
 void open(String url) =>
     launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
@@ -73,20 +77,41 @@ class _HomeState extends State<Home> {
     await load();
   }
 
-  Future fetch(String tryCode) async {
+  Future<dynamic> rpc(String name, Map<String, String> params) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final req =
-          await client.postUrl(Uri.parse('$baseUrl/rest/v1/rpc/get_jobs'));
+          await client.postUrl(Uri.parse('$baseUrl/rest/v1/rpc/$name'));
       req.headers.set('apikey', apiKey);
       req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode({'p_code': tryCode, 'p_device': device})));
+      req.add(utf8.encode(jsonEncode(params)));
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) throw Exception(body);
-      return jsonDecode(body) as Map;
+      return jsonDecode(body);
     } finally {
       client.close();
+    }
+  }
+
+  Future<Map> fetch(String tryCode) async =>
+      await rpc('get_jobs', {'p_code': tryCode, 'p_device': device}) as Map;
+
+  Future<void> showFree() async {
+    try {
+      final found =
+          await rpc('get_free_claim', {'p_device': device}) as List;
+      if (!mounted) return;
+      go(screen('My free listings', Colors.green.shade700, [
+        if (found.isEmpty)
+          const Text('Nothing yet. Join the channel, then verify.'),
+        for (final j in found) jobCard(j, Colors.green.shade700),
+      ]));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No connection. Try again.')));
+      }
     }
   }
 
@@ -309,6 +334,18 @@ class _HomeState extends State<Home> {
             for (final j in free) jobCard(j, Colors.green.shade700),
           ]);
         }),
+        item(Icons.card_giftcard, Colors.pink, 'Get 5 free listings', () {
+          page('5 free listings', Colors.pink, [
+            social(const Icon(Icons.group_add, color: Colors.white),
+                const Color(0xFF229ED9), '1. Join our Telegram channel',
+                freeChannel),
+            social(const Icon(Icons.verified, color: Colors.white),
+                Colors.green, '2. Verify (tap Start in the bot)',
+                'https://t.me/$freeBot?start=$device'),
+            card(badge(const Icon(Icons.work, color: Colors.white), Colors.pink),
+                '3. Show my free listings', null, showFree),
+          ]);
+        }),
         item(Icons.payments, Colors.deepOrange, 'Payment plans', () {
           Navigator.pop(context);
           subscribe();
@@ -342,7 +379,8 @@ class _HomeState extends State<Home> {
             words('The app saves your access code and a random ID for this '
                 'installation, and sends both to our database to check your '
                 'subscription.\n\nWhen you pay, we keep your phone number and '
-                'transaction ID. Contact us to ask for them to be deleted.'),
+                'transaction ID.\n\nIf you claim free listings, we keep your '
+                'Telegram ID.\n\nContact us to ask for them to be deleted.'),
           ]);
         }),
         const Divider(),
