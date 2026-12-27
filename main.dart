@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'package:easyyad_ads/easyyad_ads.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,9 +11,6 @@ const apiKey = 'sb_publishable_SSQ6uC3CcalldXNRja4_oQ_mu7xZWXf';
 const payNumber = '0702221248';
 const payName = 'Musoke Antonio';
 const telegram = 'xexon2';
-
-const easyAdAppId = 'ea-app-uzcoz23e56g8vnhytxyn';
-const easyAdZone = 'Zx6yyakoasbyn9cx';
 
 // Social links. Paste yours between the quotes. Empty ones stay hidden.
 const telegramPage = 'https://t.me/xexon2';
@@ -32,11 +28,6 @@ void open(String url) =>
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await EasyAd.init(appId: easyAdAppId);
-  } catch (_) {
-    // Keep app launching even if SDK init fails offline.
-  }
   runApp(MaterialApp(
     title: 'Jobs & Scholarships UG',
     debugShowCheckedModeBanner: false,
@@ -472,11 +463,6 @@ class _HomeState extends State<Home> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox(
-                        height: 60,
-                        child: EasyAdView(zone: easyAdZone),
-                      ),
-                      const SizedBox(height: 8),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
