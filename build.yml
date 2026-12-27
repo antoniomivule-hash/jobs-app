@@ -21,11 +21,10 @@ jobs:
           cp main.dart jobs_ug/lib/main.dart
           cd jobs_ug
           rm -f test/widget_test.dart
-          flutter pub add url_launcher shared_preferences font_awesome_flutter google_mobile_ads
+          flutter pub add url_launcher shared_preferences font_awesome_flutter easyyad_ads
           M=android/app/src/main/AndroidManifest.xml
           sed -i '/<manifest/a <uses-permission android:name="android.permission.INTERNET"/>' $M
           sed -i 's/android:label="jobs_ug"/android:label="Jobs UG"/' $M
-          sed -i 's#</application>#<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8124389839953535~6016280717"/></application>#' $M
           flutter build apk --release --build-number=${{ github.run_number }}
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.p12"
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
