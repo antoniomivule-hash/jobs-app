@@ -434,7 +434,7 @@ class _HomeState extends State<Home> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const SizedBox(
+                      SizedBox(
                         height: 60,
                         child: EasyAdView(zone: easyAdZone),
                       ),
