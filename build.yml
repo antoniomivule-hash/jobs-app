@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,7 +19,6 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          set -e
           flutter create --platforms=android --org com.musoke jobs_ug
           cp main.dart jobs_ug/lib/main.dart
           cd jobs_ug
@@ -25,7 +26,6 @@ jobs:
           flutter pub add url_launcher shared_preferences font_awesome_flutter
           M=android/app/src/main/AndroidManifest.xml
           sed -i '/<manifest/a <uses-permission android:name="android.permission.INTERNET"/>' $M
-          sed -i '/<manifest/a <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>' $M
           sed -i 's/android:label="jobs_ug"/android:label="Jobs UG"/' $M
           flutter build apk --release --build-number=${{ github.run_number }}
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.p12"
@@ -35,3 +35,10 @@ jobs:
         with:
           name: jobs-app
           path: jobs-ug.apk
+      - name: Publish a public download link
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          make_latest: true
+          files: jobs-ug.apk
