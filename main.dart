@@ -11,22 +11,41 @@ const apiKey = 'sb_publishable_SSQ6uC3CcalldXNRja4_oQ_mu7xZWXf';
 const payNumber = '0702221248';
 const payName = 'Musoke Antonio';
 const telegram = 'xexon2';
+const email = 'antoniomivule@gmail.com';
 
-// Social links. Paste yours between the quotes. Empty ones stay hidden.
+// Bump this by 1 every time you upload a new main.dart, and update the
+// Supabase app_config row to match, so the app can tell people a new
+// version exists.
+const appVersion = 1;
+const apkUrl =
+    'https://github.com/antoniomivule-hash/jobs-app/releases/latest/download/jobs-ug.apk';
+
 const telegramPage = 'https://t.me/xexon2';
 const whatsappPage = 'https://wa.me/256702221248';
 const tiktokPage = 'https://www.tiktok.com/@musoke_antonio';
 const youtubePage = 'https://youtube.com/@anthonycreativesmusic';
-const email = 'antoniomivule@gmail.com';
-
-// Free listings offer
-const freeChannel = 'https://t.me/corecryptoacademy';
-const freeBot = 'UgandaJobsHelperBot';
 
 void open(String url) =>
     launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
-Future<void> main() async {
+const _gold = Color(0xFFE6B800);
+
+Widget goldTitle(String text, {double size = 20}) => Text(
+      text.toUpperCase(),
+      style: TextStyle(
+        fontSize: size,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 1.1,
+        color: _gold,
+        shadows: const [
+          Shadow(color: Colors.black54, offset: Offset(1, 2), blurRadius: 1),
+          Shadow(color: Color(0xFF7A5B00), offset: Offset(0, 3), blurRadius: 0),
+          Shadow(color: Colors.black38, offset: Offset(2, 5), blurRadius: 4),
+        ],
+      ),
+    );
+
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(MaterialApp(
     title: 'Jobs & Scholarships UG',
@@ -49,7 +68,7 @@ class _HomeState extends State<Home> {
   String device = '';
   String? expires;
   String? message = 'Loading...';
-
+  int? latestVersion;
   @override
   void initState() {
     super.initState();
@@ -66,43 +85,40 @@ class _HomeState extends State<Home> {
       await p.setString('device', device);
     }
     await load();
+    checkUpdate();
   }
 
-  Future<dynamic> rpc(String name, Map<String, String> params) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  Future<void> checkUpdate() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
-      final req =
-          await client.postUrl(Uri.parse('$baseUrl/rest/v1/rpc/$name'));
+      final req = await client.getUrl(Uri.parse(
+          '$baseUrl/rest/v1/app_config?select=latest_version&limit=1'));
       req.headers.set('apikey', apiKey);
-      req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode(params)));
       final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
-      if (res.statusCode != 200) throw Exception(body);
-      return jsonDecode(body);
+      final rows = jsonDecode(await res.transform(utf8.decoder).join()) as List;
+      if (rows.isNotEmpty && mounted) {
+        setState(() => latestVersion = rows.first['latest_version'] as int?);
+      }
+    } catch (_) {
     } finally {
       client.close();
     }
   }
 
-  Future<Map> fetch(String tryCode) async =>
-      await rpc('get_jobs', {'p_code': tryCode, 'p_device': device}) as Map;
-
-  Future<void> showFree() async {
+  Future<Map> fetch(String tryCode) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
-      final found =
-          await rpc('get_free_claim', {'p_device': device}) as List;
-      if (!mounted) return;
-      go(screen('My free listings', Colors.green.shade700, [
-        if (found.isEmpty)
-          const Text('Nothing yet. Join the channel, then verify.'),
-        for (final j in found) jobCard(j, Colors.green.shade700),
-      ]));
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No connection. Try again.')));
-      }
+      final req =
+          await client.postUrl(Uri.parse('$baseUrl/rest/v1/rpc/get_jobs'));
+      req.headers.set('apikey', apiKey);
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'p_code': tryCode, 'p_device': device})));
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode != 200) throw Exception(body);
+      return jsonDecode(body) as Map;
+    } finally {
+      client.close();
     }
   }
 
@@ -160,6 +176,8 @@ class _HomeState extends State<Home> {
         ));
   }
 
+  Color tint(Color c) => Color.lerp(c, Colors.white, 0.9)!;
+
   Widget screen(String title, Color color, List<Widget> children) => Scaffold(
         backgroundColor: tint(color),
         appBar: AppBar(
@@ -168,8 +186,6 @@ class _HomeState extends State<Home> {
             foregroundColor: Colors.white),
         body: ListView(padding: const EdgeInsets.all(16), children: children),
       );
-
-  Color tint(Color c) => Color.lerp(c, Colors.white, 0.9)!;
 
   Widget card(Widget leading, String title, String? sub, VoidCallback onTap) =>
       Card(
@@ -291,17 +307,21 @@ class _HomeState extends State<Home> {
     final free = jobs.where((j) => j['free'] == true).toList();
     final socials = <Widget>[
       if (telegramPage.isNotEmpty)
-        social(FaIcon(FontAwesomeIcons.telegram, color: Colors.white),
+        social(const FaIcon(FontAwesomeIcons.telegram, color: Colors.white),
             const Color(0xFF229ED9), 'Telegram', telegramPage),
       if (whatsappPage.isNotEmpty)
-        social(FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white),
+        social(const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white),
             const Color(0xFF25D366), 'WhatsApp', whatsappPage),
       if (tiktokPage.isNotEmpty)
-        social(FaIcon(FontAwesomeIcons.tiktok, color: Colors.white),
+        social(const FaIcon(FontAwesomeIcons.tiktok, color: Colors.white),
             Colors.black, 'TikTok', tiktokPage),
       if (youtubePage.isNotEmpty)
-        social(FaIcon(FontAwesomeIcons.youtube, color: Colors.white, size: 18),
-            const Color(0xFFFF0000), 'YouTube', youtubePage),
+        social(
+            const FaIcon(FontAwesomeIcons.youtube,
+                color: Colors.white, size: 18),
+            const Color(0xFFFF0000),
+            'YouTube',
+            youtubePage),
     ];
     Widget words(String t) => Card(
         color: Colors.white,
@@ -313,28 +333,12 @@ class _HomeState extends State<Home> {
               gradient: LinearGradient(
                   colors: [Color(0xFF1565C0), Color(0xFF7B1FA2)])),
           padding: const EdgeInsets.fromLTRB(20, 56, 20, 24),
-          child: const Text('Jobs & Scholarships UG',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold)),
+          child: goldTitle('Jobs & Scholarships UG', size: 18),
         ),
         item(Icons.work, Colors.green.shade700, 'Free jobs', () {
           page('Free jobs', Colors.green.shade700, [
             if (free.isEmpty) words('No free listings right now.'),
             for (final j in free) jobCard(j, Colors.green.shade700),
-          ]);
-        }),
-        item(Icons.card_giftcard, Colors.pink, 'Get 5 free listings', () {
-          page('5 free listings', Colors.pink, [
-            social(const Icon(Icons.group_add, color: Colors.white),
-                const Color(0xFF229ED9), '1. Join our Telegram channel',
-                freeChannel),
-            social(const Icon(Icons.verified, color: Colors.white),
-                Colors.green, '2. Verify (tap Start in the bot)',
-                'https://t.me/$freeBot?start=$device'),
-            card(badge(const Icon(Icons.work, color: Colors.white), Colors.pink),
-                '3. Show my free listings', null, showFree),
           ]);
         }),
         item(Icons.payments, Colors.deepOrange, 'Payment plans', () {
@@ -369,9 +373,9 @@ class _HomeState extends State<Home> {
           page('Privacy', Colors.blueGrey, [
             words('The app saves your access code and a random ID for this '
                 'installation, and sends both to our database to check your '
-                'subscription.\n\nWhen you pay, we keep your phone number and '
-                'transaction ID.\n\nIf you claim free listings, we keep your '
-                'Telegram ID.\n\nContact us to ask for them to be deleted.'),
+                'subscription. We also record when the app is opened.\n\n'
+                'When you pay, we keep your phone number and transaction ID. '
+                'Contact us to ask for them to be deleted.'),
           ]);
         }),
         const Divider(),
@@ -429,7 +433,7 @@ class _HomeState extends State<Home> {
               appBar: AppBar(
                 backgroundColor: color,
                 foregroundColor: Colors.white,
-                title: const Text('Jobs & Scholarships UG'),
+                title: goldTitle('Jobs & Scholarships UG'),
                 bottom: const TabBar(
                     labelColor: Colors.white,
                     unselectedLabelColor: Colors.white70,
@@ -458,26 +462,36 @@ class _HomeState extends State<Home> {
                 ])),
               ]),
               bottomNavigationBar: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                              backgroundColor: Colors.deepOrange,
-                              padding: const EdgeInsets.all(14)),
-                          onPressed: subscribe,
-                          child: Text(expires == null
-                              ? 'Subscribe to see all listings'
-                              : 'Active until $expires'),
-                        ),
-                      ),
-                    ],
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (latestVersion != null && latestVersion! > appVersion)
+                    Container(
+                      width: double.infinity,
+                      color: Colors.amber.shade100,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
+                      child: Row(children: [
+                        const Expanded(
+                            child: Text('A newer version is available.',
+                                style:
+                                    TextStyle(fontWeight: FontWeight.bold))),
+                        TextButton(
+                            onPressed: () => open(apkUrl),
+                            child: const Text('Update')),
+                      ]),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: Colors.deepOrange,
+                          padding: const EdgeInsets.all(14)),
+                      onPressed: subscribe,
+                      child: Text(expires == null
+                          ? 'Subscribe to see all listings'
+                          : 'Active until $expires'),
+                    ),
                   ),
-                ),
+                ]),
               ),
             );
           },
