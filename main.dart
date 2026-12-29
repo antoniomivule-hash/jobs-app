@@ -68,15 +68,8 @@ class _HomeState extends State<Home> {
   String code = '';
   String device = '';
   String? expires;
-  DateTime? docPassUntil;
   String? message = 'Loading...';
   int? latestVersion;
-
-  bool get hasPremiumDocPass {
-    if (expires != null) return true;
-    if (docPassUntil == null) return false;
-    return DateTime.now().isBefore(docPassUntil!);
-  }
 
   @override
   void initState() {
@@ -88,10 +81,6 @@ class _HomeState extends State<Home> {
     final p = await SharedPreferences.getInstance();
     code = p.getString('code') ?? '';
     device = p.getString('device') ?? '';
-    final docExpRaw = p.getString('doc_pass_expires');
-    if (docExpRaw != null) {
-      docPassUntil = DateTime.tryParse(docExpRaw);
-    }
     if (device.isEmpty) {
       final r = Random.secure();
       device = List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join();
@@ -135,30 +124,20 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Future<void> show(Map data) async {
-    if (!mounted) return;
-    final p = await SharedPreferences.getInstance();
-    DateTime? parsedDocExp;
-    if (data['doc_pass_active'] == true && data['doc_pass_expires'] != null) {
-      parsedDocExp = DateTime.tryParse('${data['doc_pass_expires']}');
-      if (parsedDocExp != null) {
-        await p.setString('doc_pass_expires', parsedDocExp.toIso8601String());
-      }
-    }
+  void show(Map data) {
     if (!mounted) return;
     setState(() {
       jobs = data['jobs'] as List;
       expires = data['active'] == true
           ? '${data['expires']}'.substring(0, 10)
           : null;
-      if (parsedDocExp != null) docPassUntil = parsedDocExp;
       message = null;
     });
   }
 
   Future<void> load() async {
     try {
-      await show(await fetch(code));
+      show(await fetch(code));
     } catch (_) {
       if (mounted) {
         setState(() => message = 'Could not load. Check internet, pull down.');
@@ -169,18 +148,14 @@ class _HomeState extends State<Home> {
   Future<String> activateCode(String entered) async {
     try {
       final data = await fetch(entered);
-      final listingActive = data['active'] == true;
-      final docActive = data['doc_pass_active'] == true;
-      if (!listingActive && !docActive) {
+      if (data['active'] != true) {
         return 'Code is wrong, expired or used on another phone.';
       }
       code = entered;
       final p = await SharedPreferences.getInstance();
       await p.setString('code', code);
-      await show(data);
-      return docActive && !listingActive
-          ? '24-hour Document Pass active!'
-          : 'Subscription active. Thank you!';
+      show(data);
+      return 'Subscription active. Thank you!';
     } catch (_) {
       return 'No connection. Try again.';
     }
@@ -241,21 +216,17 @@ class _HomeState extends State<Home> {
         '${j['org']}\n${j['details'] ?? ''}\nCloses ${j['deadline']}',
         () => open('${j['link']}'),
         trailing: IconButton(
-          tooltip: 'Draft letter / CV',
-          icon: Icon(Icons.description, color: color),
+          tooltip: 'Free AI letter / CV',
+          icon: Icon(Icons.auto_awesome, color: color),
           onPressed: () => openDocStudio(
-            initialContext:
-                '${j['title']} at ${j['org']} (deadline ${j['deadline']})',
+            initialRequest:
+                'Write an application letter and CV summary for ${j['title']} at ${j['org']} (deadline ${j['deadline']}).',
           ),
         ),
       );
 
-  void openDocStudio({String? initialContext}) {
-    go(DocStudioScreen(
-      hasPremiumPass: hasPremiumDocPass,
-      onBuyPass: subscribe,
-      initialContext: initialContext,
-    ));
+  void openDocStudio({String? initialRequest}) {
+    go(DocStudioScreen(initialRequest: initialRequest));
   }
 
   void subscribe() {
@@ -275,10 +246,9 @@ class _HomeState extends State<Home> {
         );
     go(screen('Payment plans', Colors.deepOrange, [
       const Text(
-          'Choose a plan. The 24-hour pass unlocks premium letters & CVs.',
+          'Choose a plan to unlock all listings. AI letters & CVs are free.',
           textAlign: TextAlign.center),
       const SizedBox(height: 8),
-      plan('24-hour Doc Pass', 'UGX 2,000', const Color(0xFF00695C)),
       plan('1 month', 'UGX 10,000', const Color(0xFF1565C0)),
       plan('3 months', 'UGX 25,000', const Color(0xFF7B1FA2)),
       plan('6 months', 'UGX 55,000', const Color(0xFFD84315)),
@@ -305,7 +275,7 @@ class _HomeState extends State<Home> {
               const SelectableText(
                   'Send Mobile Money to $payNumber ($payName), then send us '
                   'the transaction ID on Telegram to get your code.\n'
-                  'Subscribing gives access to listings/documents. It does not '
+                  'Subscribing gives access to listings. It does not '
                   'guarantee a job or scholarship.'),
               const SizedBox(height: 8),
               FilledButton.icon(
@@ -383,8 +353,8 @@ class _HomeState extends State<Home> {
           padding: const EdgeInsets.fromLTRB(20, 56, 20, 24),
           child: goldTitle('Jobs & Scholarships UG', size: 18),
         ),
-        item(Icons.description, const Color(0xFF00695C),
-            'Letter & CV Studio', () {
+        item(Icons.auto_awesome, const Color(0xFF00695C),
+            'Free AI Letter & CV Studio', () {
           Navigator.pop(context);
           openDocStudio();
         }),
@@ -489,8 +459,8 @@ class _HomeState extends State<Home> {
                 title: goldTitle('Jobs & Scholarships UG'),
                 actions: [
                   IconButton(
-                    tooltip: 'Letter & CV Studio',
-                    icon: const Icon(Icons.description),
+                    tooltip: 'Free AI Letter & CV Studio',
+                    icon: const Icon(Icons.auto_awesome),
                     onPressed: () => openDocStudio(),
                   ),
                 ],
@@ -547,7 +517,7 @@ class _HomeState extends State<Home> {
                           padding: const EdgeInsets.all(14)),
                       onPressed: subscribe,
                       child: Text(expires == null
-                          ? 'Subscribe (Listings & UGX 2,000/24h Docs)'
+                          ? 'Subscribe to see all listings'
                           : 'Active until $expires'),
                     ),
                   ),
@@ -561,279 +531,174 @@ class _HomeState extends State<Home> {
   }
 }
 
-enum DocKind { applicationLetter, officialLetter, cvResume }
-
 class DocStudioScreen extends StatefulWidget {
-  final bool hasPremiumPass;
-  final VoidCallback onBuyPass;
-  final String? initialContext;
+  final String? initialRequest;
 
-  const DocStudioScreen({
-    super.key,
-    required this.hasPremiumPass,
-    required this.onBuyPass,
-    this.initialContext,
-  });
+  const DocStudioScreen({super.key, this.initialRequest});
 
   @override
   State<DocStudioScreen> createState() => _DocStudioScreenState();
 }
 
 class _DocStudioScreenState extends State<DocStudioScreen> {
-  DocKind _kind = DocKind.applicationLetter;
-  final _fullName = TextEditingController();
-  final _contact = TextEditingController();
-  final _target = TextEditingController();
-  final _prompt = TextEditingController();
-  final _notes = TextEditingController();
-  final _draftController = TextEditingController();
-
+  final _request = TextEditingController();
+  final _output = TextEditingController();
+  String _docType = 'Application Letter';
   bool _busy = false;
   String? _status;
+
+  static const _docTypes = [
+    'Application Letter',
+    'CV / Resume',
+    'Official Letter',
+    'Cover Letter',
+    'Motivation Letter',
+  ];
+
+  static const _prompts = [
+    'Draft a CV and application letter for a Loans Officer role',
+    'Write an official letter requesting transcripts from my university',
+    'Create a clean 1-page CV for an administrative assistant',
+  ];
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialContext != null && widget.initialContext!.isNotEmpty) {
-      _prompt.text = widget.initialContext!;
-    }
+    _request.text = widget.initialRequest ?? '';
   }
 
   @override
   void dispose() {
-    _fullName.dispose();
-    _contact.dispose();
-    _target.dispose();
-    _prompt.dispose();
-    _notes.dispose();
-    _draftController.dispose();
+    _request.dispose();
+    _output.dispose();
     super.dispose();
   }
 
-  Future<void> _generateDraft() async {
+  Future<void> _generateAi() async {
+    final prompt = _request.text.trim();
+    if (prompt.isEmpty) {
+      setState(() => _status = 'Type what document you want AI to draft.');
+      return;
+    }
     setState(() {
       _busy = true;
       _status = null;
     });
 
-    final name = _fullName.text.trim().isEmpty
-        ? 'Applicant Name'
-        : _fullName.text.trim();
-    final contact = _contact.text.trim().isEmpty
-        ? 'Phone / Email'
-        : _contact.text.trim();
-    final target = _target.text.trim().isEmpty
-        ? 'Recipient / Organization'
-        : _target.text.trim();
-    final prompt = _prompt.text.trim();
-    final notes = _notes.text.trim();
-
     try {
       final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 12);
+        ..connectionTimeout = const Duration(seconds: 25);
       final req = await client
           .postUrl(Uri.parse('$baseUrl/functions/v1/generate-doc'));
       req.headers.set('apikey', apiKey);
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({
-        'kind': _kind.name,
-        'premium': widget.hasPremiumPass,
-        'fullName': name,
-        'contact': contact,
-        'target': target,
+        'doc_type': _docType,
         'prompt': prompt,
-        'uploadText': notes,
       })));
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       client.close();
+
       if (res.statusCode == 200) {
         final decoded = jsonDecode(body) as Map;
-        if (decoded['text'] is String &&
-            (decoded['text'] as String).isNotEmpty) {
-          if (!mounted) return;
+        final text = '${decoded['text'] ?? ''}'.trim();
+        if (text.isNotEmpty && mounted) {
           setState(() {
-            _draftController.text = decoded['text'] as String;
+            _output.text = text;
             _busy = false;
-            _status = widget.hasPremiumPass
-                ? 'Generated with 24h Premium'
-                : 'Generated (Free Basic draft)';
+            _status = 'Free AI $_docType ready';
           });
           return;
         }
       }
     } catch (_) {}
 
-    final text = _buildLocalDraft(
-      kind: _kind,
-      premium: widget.hasPremiumPass,
-      name: name,
-      contact: contact,
-      target: target,
-      prompt: prompt,
-      notes: notes,
-    );
-
     if (!mounted) return;
     setState(() {
-      _draftController.text = text;
+      _output.text = '$_docType\n\nRequest: $prompt\n\n'
+          'Could not reach live AI right now. Check internet or deploy '
+          'the generate-doc Edge Function in Supabase.';
       _busy = false;
-      _status = widget.hasPremiumPass
-          ? 'Premium draft ready'
-          : 'Free basic draft ready (UGX 2,000 / 24h for full polish)';
+      _status = 'Offline / fallback message';
     });
   }
 
-  String _buildLocalDraft({
-    required DocKind kind,
-    required bool premium,
-    required String name,
-    required String contact,
-    required String target,
-    required String prompt,
-    required String notes,
-  }) {
-    final dateStr = DateTime.now().toIso8601String().substring(0, 10);
-    if (!premium) {
-      return 'DRAFT ($dateStr)\n'
-          'From: $name ($contact)\n'
-          'To: $target\n\n'
-          'Summary: ${prompt.isEmpty ? "General request" : prompt}\n\n'
-          '[Free tier output: basic structure only. Unlock the UGX 2,000 24-hour '
-          'pass for tailored phrasing, full CV sections, and clean formal formatting.]';
-    }
-
-    switch (kind) {
-      case DocKind.applicationLetter:
-        return '$name\n$contact\nDate: $dateStr\n\n'
-            'The Hiring Manager / Admissions Committee\n$target\n\n'
-            'RE: APPLICATION FOR OPPORTUNITY\n\n'
-            'Dear Sir/Madam,\n\n'
-            'I write to formally submit my application based on the following details:\n'
-            '${prompt.isEmpty ? "Relevant background and qualifications." : prompt}\n\n'
-            '${notes.isEmpty ? "" : "Supporting details:\n$notes\n\n"}'
-            'Thank you for your time and consideration. I am available for an interview at your convenience.\n\n'
-            'Yours faithfully,\n\n$name';
-      case DocKind.officialLetter:
-        return '$name\n$contact\nRef: UG/${DateTime.now().year}/001\nDate: $dateStr\n\n'
-            '$target\n\n'
-            'OFFICIAL CORRESPONDENCE\n\n'
-            'Dear Sir/Madam,\n\n'
-            '${prompt.isEmpty ? "Please accept this formal notice." : prompt}\n\n'
-            '${notes.isEmpty ? "" : "Reference details:\n$notes\n\n"}'
-            'Sincerely,\n\n$name';
-      case DocKind.cvResume:
-        return '$name\n$contact\n\n'
-            'PROFESSIONAL SUMMARY\n'
-            '${prompt.isEmpty ? "Motivated candidate seeking roles with $target." : prompt}\n\n'
-            'TARGET ROLE / FOCUS\n$target\n\n'
-            'EDUCATION, EXPERIENCE & SKILLS\n'
-            '${notes.isEmpty ? "Add your pasted education, work history, and skills above." : notes}\n\n'
-            'REFERENCES\nAvailable upon request.';
-    }
-  }
-
-  Future<void> _copyDraft() async {
-    if (_draftController.text.trim().isEmpty) {
-      await _generateDraft();
-    }
-    await Clipboard.setData(ClipboardData(text: _draftController.text));
+  Future<void> _copy() async {
+    if (_output.text.trim().isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: _output.text));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Document copied. Paste into Word/Docs/PDF.')),
+      const SnackBar(content: Text('Copied to clipboard.')),
     );
   }
 
-  Future<void> _sendByEmail() async {
-    if (_draftController.text.trim().isEmpty) {
-      await _generateDraft();
-    }
-    final subject = Uri.encodeComponent(
-      _target.text.trim().isEmpty
-          ? 'Draft Document'
-          : 'Draft: ${_target.text.trim()}',
+  void _email() {
+    if (_output.text.trim().isEmpty) return;
+    open(
+      'mailto:?subject=${Uri.encodeComponent(_docType)}'
+      '&body=${Uri.encodeComponent(_output.text)}',
     );
-    final body = Uri.encodeComponent(_draftController.text);
-    open('mailto:?subject=$subject&body=$body');
   }
 
   @override
   Widget build(BuildContext context) {
-    final isPro = widget.hasPremiumPass;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Letter & CV Studio'),
-        backgroundColor: isPro ? const Color(0xFF00695C) : Colors.blueGrey,
+        title: const Text('Free AI Letter & CV Studio'),
+        backgroundColor: const Color(0xFF00695C),
         foregroundColor: Colors.white,
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            color: isPro ? Colors.teal.shade50 : Colors.amber.shade50,
-            child: ListTile(
-              title: Text(
-                isPro ? '24-Hour Premium Active' : 'Free Tier (Basic Draft)',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                isPro
-                    ? 'Full formal structure & tailored sections unlocked.'
-                    : 'Still usable, but outputs a basic draft.',
-              ),
-              trailing: isPro
-                  ? null
-                  : FilledButton(
-                      onPressed: widget.onBuyPass,
-                      child: const Text('UGX 2,000 / 24h'),
-                    ),
+          DropdownButtonFormField<String>(
+            value: _docType,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              labelText: 'Document type',
             ),
-          ),
-          const SizedBox(height: 12),
-          SegmentedButton<DocKind>(
-            segments: const [
-              ButtonSegment(
-                  value: DocKind.applicationLetter, label: Text('Apply')),
-              ButtonSegment(
-                  value: DocKind.officialLetter, label: Text('Official')),
-              ButtonSegment(value: DocKind.cvResume, label: Text('CV / Resume')),
+            items: [
+              for (final t in _docTypes)
+                DropdownMenuItem(value: t, child: Text(t)),
             ],
-            selected: {_kind},
-            onSelectionChanged: (s) => setState(() => _kind = s.first),
+            onChanged: (v) {
+              if (v != null) setState(() => _docType = v);
+            },
           ),
           const SizedBox(height: 12),
           TextField(
-            controller: _fullName,
-            decoration: const InputDecoration(labelText: 'Your full name'),
-          ),
-          TextField(
-            controller: _contact,
-            decoration: const InputDecoration(labelText: 'Phone & email'),
-          ),
-          TextField(
-            controller: _target,
-            decoration:
-                const InputDecoration(labelText: 'Company / Ministry / Role'),
-          ),
-          TextField(
-            controller: _prompt,
+            controller: _request,
             maxLines: 3,
             decoration: const InputDecoration(
-              labelText: 'What do you want written?',
+              border: OutlineInputBorder(),
+              hintText:
+                  'Example: I need a CV and official letter applying for a Customer Service role',
             ),
           ),
-          TextField(
-            controller: _notes,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Paste CV details / qualifications / text from documents',
-            ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final p in _prompts)
+                ActionChip(
+                  label: Text(p, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onPressed: () {
+                    _request.text = p;
+                    _generateAi();
+                  },
+                ),
+            ],
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _busy ? null : _generateDraft,
+            style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF14532D),
+                padding: const EdgeInsets.all(14)),
+            onPressed: _busy ? null : _generateAi,
             icon: const Icon(Icons.auto_awesome),
-            label: Text(_busy ? 'Generating...' : 'Generate draft'),
+            label: Text(_busy ? 'AI drafting...' : 'Generate free with AI'),
           ),
           if (_status != null) ...[
             const SizedBox(height: 6),
@@ -841,31 +706,29 @@ class _DocStudioScreenState extends State<DocStudioScreen> {
           ],
           const SizedBox(height: 12),
           TextField(
-            controller: _draftController,
-            maxLines: 10,
+            controller: _output,
+            maxLines: 14,
             decoration: const InputDecoration(
               border: OutlineInputBorder(),
-              labelText: 'Editable document text',
+              labelText: 'AI Draft (edit before copying)',
             ),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF14532D)),
-                  onPressed: _copyDraft,
+                child: OutlinedButton.icon(
+                  onPressed: _copy,
                   icon: const Icon(Icons.copy),
-                  label: const Text('Copy text'),
+                  label: const Text('Copy'),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _sendByEmail,
+                  onPressed: _email,
                   icon: const Icon(Icons.email),
-                  label: const Text('Email / Save'),
+                  label: const Text('Email'),
                 ),
               ),
             ],
