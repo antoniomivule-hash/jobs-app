@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -17,7 +18,7 @@ const email = 'antoniomivule@gmail.com';
 // Bump this by 1 every time you upload a new main.dart, and update the
 // Supabase app_config row to match, so the app can tell people a new
 // version exists.
-const appVersion = 1;
+const appVersion = 2;
 const apkUrl =
     'https://github.com/antoniomivule-hash/jobs-app/releases/latest/download/jobs-ug.apk';
 
@@ -52,8 +53,140 @@ void main() {
     title: 'Jobs & Scholarships UG',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: const Color(0xFF14532D)),
-    home: const Home(),
+    home: const AppRoot(),
   ));
+}
+
+
+class AppRoot extends StatefulWidget {
+  const AppRoot({super.key});
+  @override
+  State<AppRoot> createState() => _AppRootState();
+}
+
+class _AppRootState extends State<AppRoot> {
+  bool? seen;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance()
+        .then((p) => setState(() => seen = p.getBool('seen_intro') ?? false));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (seen == null) return const SizedBox.shrink();
+    return seen! ? const Home() : const Onboarding();
+  }
+}
+
+class Onboarding extends StatefulWidget {
+  const Onboarding({super.key});
+  @override
+  State<Onboarding> createState() => _OnboardingState();
+}
+
+class _OnboardingState extends State<Onboarding> {
+  final controller = PageController();
+  int page = 0;
+
+  final slides = const [
+    (
+      Icons.work,
+      Color(0xFF1565C0),
+      'Welcome',
+      'Find real jobs and scholarships from Uganda, updated regularly.'
+    ),
+    (
+      Icons.payments,
+      Color(0xFF7B1FA2),
+      'Subscriptions',
+      'Pay by Mobile Money and send us your transaction ID on Telegram to '
+          'get an access code that unlocks every listing.'
+    ),
+    (
+      Icons.shield,
+      Color(0xFFD84315),
+      'Stay safe',
+      'Never pay anyone else to apply, interview or get hired. We only '
+          'share adverts \u2014 always confirm with the employer directly.'
+    ),
+  ];
+
+  Future<void> finish() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('seen_intro', true);
+    if (mounted) {
+      Navigator.of(context)
+          .pushReplacement(MaterialPageRoute(builder: (_) => const Home()));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = slides[page];
+    return Scaffold(
+      backgroundColor: Color.lerp(s.$2, Colors.white, 0.85)!,
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+            child: PageView(
+              controller: controller,
+              onPageChanged: (i) => setState(() => page = i),
+              children: [
+                for (final sl in slides)
+                  Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(sl.$1, size: 90, color: sl.$2),
+                          const SizedBox(height: 24),
+                          Text(sl.$3,
+                              style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                  color: sl.$2)),
+                          const SizedBox(height: 12),
+                          Text(sl.$4, textAlign: TextAlign.center),
+                        ]),
+                  ),
+              ],
+            ),
+          ),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 0; i < slides.length; i++)
+              Container(
+                width: 8,
+                height: 8,
+                margin: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i == page ? s.$2 : Colors.grey.shade400),
+              ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                  backgroundColor: s.$2, padding: const EdgeInsets.all(16)),
+              onPressed: () {
+                if (page == slides.length - 1) {
+                  finish();
+                } else {
+                  controller.nextPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeOut);
+                }
+              },
+              child: Text(page == slides.length - 1 ? 'Get started' : 'Next'),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 class Home extends StatefulWidget {
@@ -70,6 +203,9 @@ class _HomeState extends State<Home> {
   String? expires;
   String? message = 'Loading...';
   int? latestVersion;
+  Set<String> saved = {};
+  String sortMode = 'soon';
+  bool askedFeedback = false;
 
   @override
   void initState() {
@@ -86,6 +222,7 @@ class _HomeState extends State<Home> {
       device = List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join();
       await p.setString('device', device);
     }
+    saved = (p.getStringList('saved_ids') ?? []).toSet();
     await load();
     checkUpdate();
   }
@@ -137,11 +274,50 @@ class _HomeState extends State<Home> {
 
   Future<void> load() async {
     try {
-      show(await fetch(code));
+      final data = await fetch(code);
+      show(data);
+      final p = await SharedPreferences.getInstance();
+      await p.setString('cached_jobs', jsonEncode(data));
     } catch (_) {
-      if (mounted) {
+      final p = await SharedPreferences.getInstance();
+      final cached = p.getString('cached_jobs');
+      if (cached != null) {
+        show(jsonDecode(cached) as Map);
+        if (mounted) {
+          setState(() => message = 'Offline \u2014 showing saved results.');
+        }
+      } else if (mounted) {
         setState(() => message = 'Could not load. Check internet, pull down.');
       }
+    }
+  }
+
+  Future<void> toggleSaved(String id) async {
+    setState(() {
+      if (saved.contains(id)) {
+        saved.remove(id);
+      } else {
+        saved.add(id);
+      }
+    });
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList('saved_ids', saved.toList());
+  }
+
+  void openListing(dynamic j) {
+    open('${j['link']}');
+    if (!askedFeedback) {
+      askedFeedback = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: const Duration(seconds: 6),
+          content: const Text('Found this useful? Tell us on Telegram.'),
+          action: SnackBarAction(
+              label: 'Telegram',
+              onPressed: () => open('https://t.me/$telegram')),
+        ));
+      });
     }
   }
 
@@ -207,23 +383,38 @@ class _HomeState extends State<Home> {
   Widget badge(Widget icon, Color color) =>
       CircleAvatar(backgroundColor: color, child: icon);
 
-  Widget jobCard(dynamic j, Color color) => card(
+  Widget jobCard(dynamic j, Color color) {
+    final id = '${j['id']}';
+    final isSaved = saved.contains(id);
+    return card(
         badge(
             Icon(j['type'] == 'job' ? Icons.work : Icons.school,
                 color: Colors.white),
             color),
         '${j['title']}',
         '${j['org']}\n${j['details'] ?? ''}\nCloses ${j['deadline']}',
-        () => open('${j['link']}'),
-        trailing: IconButton(
-          tooltip: 'Free AI letter / CV',
-          icon: Icon(Icons.auto_awesome, color: color),
-          onPressed: () => openDocStudio(
-            initialRequest:
-                'Write an application letter and CV summary for ${j['title']} at ${j['org']} (deadline ${j['deadline']}).',
+        () => openListing(j),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            icon: Icon(isSaved ? Icons.star : Icons.star_border,
+                color: isSaved ? Colors.amber.shade700 : Colors.grey),
+            onPressed: () => toggleSaved(id),
           ),
-        ),
-      );
+          IconButton(
+            icon: const Icon(Icons.share, color: Colors.grey),
+            onPressed: () => Share.share(
+                '${j['title']} \u2014 ${j['org']}\nCloses ${j['deadline']}\n${j['link']}'),
+          ),
+          IconButton(
+            tooltip: 'Free AI letter / CV',
+            icon: Icon(Icons.auto_awesome, color: color),
+            onPressed: () => openDocStudio(
+              initialRequest:
+                  'Write an application letter and CV summary for ${j['title']} at ${j['org']} (deadline ${j['deadline']}).',
+            ),
+          ),
+        ]));
+  }
 
   void openDocStudio({String? initialRequest}) {
     go(DocStudioScreen(initialRequest: initialRequest));
@@ -364,6 +555,15 @@ class _HomeState extends State<Home> {
             for (final j in free) jobCard(j, Colors.green.shade700),
           ]);
         }),
+        item(Icons.star, Colors.amber.shade800, 'Saved', () {
+          final savedJobs =
+              jobs.where((j) => saved.contains('${j['id']}')).toList();
+          page('Saved', Colors.amber.shade800, [
+            if (savedJobs.isEmpty)
+              words('Nothing saved yet. Tap the star on a listing to save it.'),
+            for (final j in savedJobs) jobCard(j, Colors.amber.shade800),
+          ]);
+        }),
         item(Icons.payments, Colors.deepOrange, 'Payment plans', () {
           Navigator.pop(context);
           subscribe();
@@ -418,6 +618,10 @@ class _HomeState extends State<Home> {
                 .toLowerCase()
                 .contains(query.toLowerCase()))
         .toList();
+    found.sort((a, b) => sortMode == 'newest'
+        ? (b['id'] ?? 0).compareTo(a['id'] ?? 0)
+        : '${a['deadline']}'.compareTo('${b['deadline']}'));
+    final loading = message == 'Loading...' && found.isEmpty;
     return RefreshIndicator(
       color: color,
       onRefresh: load,
@@ -425,13 +629,41 @@ class _HomeState extends State<Home> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         children: [
-          if (found.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(message ?? 'Nothing here yet.',
-                  textAlign: TextAlign.center),
-            ),
-          for (final j in found) jobCard(j, color),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              ChoiceChip(
+                label: const Text('Closing soon'),
+                selected: sortMode == 'soon',
+                onSelected: (_) => setState(() => sortMode = 'soon'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Newest'),
+                selected: sortMode == 'newest',
+                onSelected: (_) => setState(() => sortMode = 'newest'),
+              ),
+            ]),
+          ),
+          if (loading)
+            ...List.generate(
+                3,
+                (_) => Container(
+                      height: 84,
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.6),
+                          borderRadius: BorderRadius.circular(12)),
+                    ))
+          else ...[
+            if (found.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(message ?? 'Nothing here yet.',
+                    textAlign: TextAlign.center),
+              ),
+            for (final j in found) jobCard(j, color),
+          ],
         ],
       ),
     );
