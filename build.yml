@@ -26,7 +26,6 @@ jobs:
           flutter pub add url_launcher
           flutter pub add shared_preferences
           flutter pub add font_awesome_flutter
-          flutter pub add share_plus
           M=android/app/src/main/AndroidManifest.xml
           sed -i '/<manifest/a <uses-permission android:name="android.permission.INTERNET"/>' $M
           sed -i 's/android:label="jobs_ug"/android:label="Jobs UG"/' $M
