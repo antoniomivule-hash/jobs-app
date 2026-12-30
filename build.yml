@@ -23,7 +23,7 @@ jobs:
           cp main.dart jobs_ug/lib/main.dart
           cd jobs_ug
           rm -f test/widget_test.dart
-          flutter pub add url_launcher shared_preferences font_awesome_flutter
+          flutter pub add url_launcher shared_preferences font_awesome_flutter share_plus
           M=android/app/src/main/AndroidManifest.xml
           sed -i '/<manifest/a <uses-permission android:name="android.permission.INTERNET"/>' $M
           sed -i 's/android:label="jobs_ug"/android:label="Jobs UG"/' $M
