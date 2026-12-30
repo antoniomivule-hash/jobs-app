@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -402,8 +401,10 @@ class _HomeState extends State<Home> {
           ),
           IconButton(
             icon: const Icon(Icons.share, color: Colors.grey),
-            onPressed: () => Share.share(
-                '${j['title']} \u2014 ${j['org']}\nCloses ${j['deadline']}\n${j['link']}'),
+            onPressed: () => open(
+                'https://wa.me/?text=' +
+                    Uri.encodeComponent(
+                        '${j['title']} \u2014 ${j['org']}\nCloses ${j['deadline']}\n${j['link']}')),
           ),
           IconButton(
             tooltip: 'Free AI letter / CV',
